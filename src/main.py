@@ -22,10 +22,13 @@ from common.logging import setup_logging
 logger = logging.getLogger(__name__)
 
 # Registro de pipelines disponíveis (architecture.md §8: execução individual).
-# O pipeline 'demo' é um stub de esqueleto e será substituído pela
-# primeira fonte real (Territórios, conforme ordem combinada).
+# O pipeline 'demo' é um stub de esqueleto, mantido como modelo até a
+# consolidação dos pipelines reais.
 PIPELINES = {
     "demo": {"module": "pipelines.demo", "function": "run"},
+    # Fonte real: SEI/Geoportal (municípios e Territórios de Identidade;
+    # docs/sources.md §8).
+    "territorios": {"module": "pipelines.territorios", "function": "run"},
 }
 
 

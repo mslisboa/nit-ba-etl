@@ -17,6 +17,7 @@ Esqueleto mínimo do repositório, destinado à configuração da orquestração
 - ✅ Conexão ao PostgreSQL com transação/rollback
 - ✅ Schema de staging (`staging.import_batch`, `staging.raw_records`)
 - ✅ Procedência por lote de importação
+- ✅ Pipeline `territorios` — primeira fonte real: municípios e Territórios de Identidade via SEI/Geoportal (docs/sources.md §8)
 - ✅ Pipeline stub de demonstração (`demo`)
 - ✅ Dockerfile para execução pontual
 - 🚫 Carga canônica: **bloqueada** até fechamento dos contratos com o `nit-ba-backend`
@@ -57,7 +58,14 @@ ETL_DATABASE_DSN="postgresql://etl:senha@localhost:5432/nitba" \
 .venv/bin/python -m src.main demo
 ```
 
-O pipeline `demo` lê um CSV sintético em `data/raw/demo/` e exercita o ciclo extract → transform → validate → load (staging). É um stub para validação da infraestrutura e será substituído pela primeira fonte real (Territórios, conforme ordem de implementação combinada).
+O pipeline `demo` lê um CSV sintético em `data/raw/demo/` e exercita o ciclo extract → transform → validate → load (staging). É um stub para validação da infraestrutura e modelo de organização dos pipelines reais.
+
+O pipeline `territorios` extrai a referência geográfica (municípios e Territórios de Identidade) do serviço REST da SEI/Geoportal e grava os registros brutos em staging com o período de referência `2018-10-29`:
+
+```bash
+ETL_DATABASE_DSN="postgresql://etl:senha@localhost:5432/nitba" \
+.venv/bin/python -m src.main territorios
+```
 
 ## Configuração
 

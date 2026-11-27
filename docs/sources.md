@@ -27,7 +27,7 @@ Este documento deve ser atualizado sempre que uma fonte for efetivamente inspeci
 | Instituições/ICTs | Fontes institucionais | A definir e validar |
 | Pesquisadores | Observatório/SIMCC | Identificada |
 | Propriedade Intelectual | BADEPI | Identificada |
-| Territórios de Identidade | Observatório/SIMCC | Identificada |
+| Municípios / Territórios de Identidade | SEI/Geoportal (substitui o SIMCC como fonte primária; §8) | Inspecionada e validada |
 
 A utilização de IA é permitida como ferramenta auxiliar para descoberta e organização dos dados, não como fonte oficial.
 
@@ -282,41 +282,73 @@ Transferência de Tecnologia, contratos e licenciamentos estão fora do MVP.
 
 Não desenvolver pipelines dessas categorias nesta versão.
 
-## 8. Fonte: Observatório/SIMCC — Territórios de Identidade
+## 8. Fonte: SEI/Geoportal — Municípios e Territórios de Identidade
 
-### 8.1 Finalidade
+### 8.1 Decisão de fonte
 
-Utilizar os dados territoriais disponíveis no Observatório/SIMCC para construir a referência geográfica do módulo.
+A fonte primária territorial passou a ser o **Geoportal da SEI** em
+substituição ao Observatório/SIMCC:
 
-### 8.2 Informações esperadas
+- A camada `SOC_GERAL_MUNICIPIO` do serviço REST da SEI já fornece,
+  por município, o código IBGE e o Território de Identidade
+  (código e nome), dispensando processamento geoespacial e acesso
+  restrito ao SIMCC;
+- Municípios e territórios são tabelas de referência: a lista extraída
+  é a totalidade da Bahia (417 municípios, 27 territórios), sem
+  dependência da existência de instituições;
+- O SIMCC pode continuar sendo fonte complementar para indicadores,
+  mas não como fonte primária desta correspondência.
 
-Investigar:
+### 8.2 Acesso
 
-- Identificador do município;
-- Código IBGE;
-- Nome do município;
-- Nome do Território de Identidade;
-- Código do território, quando disponível.
+Serviço REST (ArcGIS FeatureServer), sem autenticação:
 
-### 8.3 Procedimento
+    https://map.geo.sei.ba.gov.br/arcgis/rest/services/dados_sei/
+    SOC_GERAL_MUNICIPIO/FeatureServer/0/query
 
-1. Obter os dados territoriais.
-2. Identificar a estrutura de municípios.
-3. Identificar a estrutura dos Territórios de Identidade.
-4. Verificar os identificadores.
-5. Normalizar nomes.
-6. Validar o relacionamento município-território.
-7. Preparar a carga das tabelas de referência.
+Camadas complementares de referência:
 
-### 8.4 Regras
+- Polígonos dos TIs: `servicos_sei/REGIONALIZACAO_TEMATICA_ATLAS/MapServer/0`
+  (`REG_TI_A_100K_2022_GCS_SIR_SEPLAN`);
+- Metadados: registro "Territórios de Identidade" na IDE/BA
+  (metadados.ide.ba.gov.br).
 
-Cada município deve estar associado a um Território de Identidade validado.
+Endpoint sobrescrito por `ETL_SEI_TI_MUN_URL` quando necessário.
 
-Utilizar o código IBGE como principal referência de correspondência municipal.
+### 8.3 Versão e período de referência
 
-Não realizar atribuições territoriais apenas com base na semelhança dos nomes.
+- Base utilizada: `SOC_GERAL_MUNICIPIO_2018_ATU_2018_10_29`
+  (período de referência **2018-10-29**), gravado em cada lote;
+- Divisão normativa: Lei nº 13.468/2015 (27 Territórios de Identidade),
+  consistente com a camada vetorial de 2022;
+- Comparação com o anexo SDA "Lista dos Territórios de Identidade"
+  confirmou a base SEI como a versão mais recente: cinco municípios
+  mudaram de território entre a versão do anexo e a base de 2018
+  (Tanque Novo, Capim Grosso, Acajutiba, Pojuca, Mata de São João,
+  São Francisco do Conde e São Sebastião do Passé). Divergências
+  entre versões devem sempre ser registradas com seus períodos.
 
-A relação territorial deve permitir que instituições e unidades institucionais sejam contextualizadas geograficamente.
+### 8.4 Universo verificado (inspeção)
+
+- 417 municípios, todos com código IBGE distinto e válido (7 dígitos,
+  iniciado por 29);
+- 27 territórios, códigos 01–27;
+- A consulta completa do serviço corresponde ao universo esperado.
+
+### 8.5 Regras
+
+Cada município deve estar associado a um Território de Identidade
+validado.
+
+Utilizar o código IBGE como principal referência de correspondência
+municipal — nunca a semelhança de nomes (ortografias divergem entre
+fontes: ex. `Ruy/Rui Barbosa`, `Santaluz/Santa Luz`).
+
+Não realizar atribuições territoriais apenas com base na semelhança
+dos nomes.
+
+A relação territorial deve permitir que instituições e unidades
+institucionais sejam contextualizadas geograficamente.
 
 ## 9. IA como ferramenta auxiliar
 
