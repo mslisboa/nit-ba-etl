@@ -17,5 +17,10 @@ data/raw/*
 !data/raw/demo
 data/raw/demo/*
 !data/raw/demo/amostra.csv
+# CSV curado de complemento manual (NITs ausentes na DATANIT) — versionado
+# por decisão de projeto (Fase 2), análogo à fixture demo.
+!data/raw/nit
+data/raw/nit/*
+!data/raw/nit/manual_nits.csv
 data/staging/*
 data/processed/*

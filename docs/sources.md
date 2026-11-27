@@ -22,8 +22,8 @@ Este documento deve ser atualizado sempre que uma fonte for efetivamente inspeci
 
 | Categoria | Fonte principal | Situação |
 |---|---|---|
-| NITs | DATANIT | Identificada |
-| NITs | Relatórios dos NITs | Aguardando obtenção e inspeção |
+| NITs | DATANIT | Inspecionada e validada (12 instituições na BA, 10 com NIT) |
+| NITs | Relatórios dos NITs | Aguardando obtenção e inspeção (não disponível no MVP; complemento manual) |
 | Instituições/ICTs | Fontes institucionais | A definir e validar |
 | Pesquisadores | Observatório/SIMCC | Identificada |
 | Propriedade Intelectual | BADEPI | Identificada |

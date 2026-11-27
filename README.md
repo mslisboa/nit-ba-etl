@@ -18,6 +18,7 @@ Esqueleto mínimo do repositório, destinado à configuração da orquestração
 - ✅ Schema de staging (`staging.import_batch`, `staging.raw_records`)
 - ✅ Procedência por lote de importação
 - ✅ Pipeline `territorios` — primeira fonte real: municípios e Territórios de Identidade via SEI/Geoportal (docs/sources.md §8)
+- ✅ Pipeline `nit` — NITs e Instituições via DATANIT + curadoria manual (docs/sources.md §3)
 - ✅ Pipeline stub de demonstração (`demo`)
 - ✅ Dockerfile para execução pontual
 - 🚫 Carga canônica: **bloqueada** até fechamento dos contratos com o `nit-ba-backend`
@@ -65,6 +66,13 @@ O pipeline `territorios` extrai a referência geográfica (municípios e Territ�
 ```bash
 ETL_DATABASE_DSN="postgresql://etl:senha@localhost:5432/nitba" \
 .venv/bin/python -m src.main territorios
+```
+
+O pipeline `nit` extrai NITs e Instituições da DATANIT (UF=BA) complementados pelo CSV curado em `data/raw/nit/manual_nits.csv`, gravando dois lotes (source_system `datanit` e `curadoria_manual`):
+
+```bash
+ETL_DATABASE_DSN="postgresql://etl:senha@localhost:5432/nitba" \
+.venv/bin/python -m src.main nit
 ```
 
 ## Configuração

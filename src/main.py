@@ -29,6 +29,9 @@ PIPELINES = {
     # Fonte real: SEI/Geoportal (municípios e Territórios de Identidade;
     # docs/sources.md §8).
     "territorios": {"module": "pipelines.territorios", "function": "run"},
+    # Fonte real: DATANIT + curadoria manual (NITs e Instituições;
+    # docs/sources.md §3).
+    "nit": {"module": "pipelines.nit", "function": "run"},
 }
 
 
