@@ -117,7 +117,7 @@ def transform(records: list[dict]) -> list[dict]:
         no_pedido = (dep.get("NO_PEDIDO") or "").strip()
         titulo = None
         for key, val in dep.items():
-            if key.startswith("NM_TITULO") and val:
+            if (key.startswith("NM_TITULO") or key in {"NM_IG", "NM_MARCA", "CODSERVICO"}) and val:
                 titulo = str(val).strip()
                 break
         asset = record.get("asset_type", "patente")

@@ -26,7 +26,7 @@ Este documento deve ser atualizado sempre que uma fonte for efetivamente inspeci
 | NITs | Relatórios dos NITs | Aguardando obtenção e inspeção (não disponível no MVP; complemento manual) |
 | Instituições/ICTs | Fontes institucionais | A definir e validar |
 | Pesquisadores | Observatório/SIMCC | Identificada |
-| Propriedade Intelectual | BADEPI | Identificada |
+| Propriedade Intelectual | BADEPI | Inspecionada e validada (versão 12.0; patentes, programas, desenhos, marcas, IG, TCI) |
 | Municípios / Territórios de Identidade | SEI/Geoportal (substitui o SIMCC como fonte primária; §8) | Inspecionada e validada |
 
 A utilização de IA é permitida como ferramenta auxiliar para descoberta e organização dos dados, não como fonte oficial.
@@ -281,6 +281,38 @@ Correspondências duvidosas devem ser mantidas para validação.
 Transferência de Tecnologia, contratos e licenciamentos estão fora do MVP.
 
 Não desenvolver pipelines dessas categorias nesta versão.
+
+### 7.8 Inspeção realizada (versão 12.0)
+
+A BADEPI é disponibilizada em arquivos ZIP por tipo de ativo, cada um
+contendo CSVs delimitados por `;` e codificados em latin-1. Arquivos
+versionados por tipo de ativo (`badepiv12_<prefixo>_<tabela>.csv`).
+
+Tipos de ativo suportados no MVP (com depósito):
+
+| Tipo de ativo | Prefixo | Arquivo de depósito (título) | Depositante | Inventor/Autor |
+|---|---|---|---|---|
+| Patente de invenção | `ptn` | `NM_TITULO_PATENTE` | `depositante` (J = PJ) | `inventor` (`NM_COMPLET_PFPJ`) |
+| Programa de computador | `prg` | `NM_TITULO_PROGRAMA` | `depositante` | `autor` (`NM_COMPLET_PFPJ`) |
+| Desenho industrial | `di` | `NM_TITULO_DI` | `depositante` | `autor` (sem nome) |
+| Marca | `mrc` | `NM_TITULO_MARCA` | `depositante` | (nenhum) |
+| Indicação geográfica | `ig` | `NM_IG` | `depositante` | (nenhum) |
+| Topografia de circuito integrado | `tci` | (nenhum título; `CODSERVICO`) | `depositante` | (nenhum) |
+
+Contratos (`ctt`) estão fora do MVP (Transferência de Tecnologia) e não
+são processados.
+
+Identificador estável: `NO_PEDIDO` (usado como `identificador_badepi`).
+
+A instituição é identificada no depositante (`NM_COMPLET_PFPJ`, pessoa
+jurídica) por palavras-chave (sigla/nome), com filtragem para as
+instituições que possuem NIT. Inventores são registrados apenas com o
+nome (sem CPF, conforme AGENTS.md §3).
+
+A instituição pode aparecer com grafias variadas (ex.:
+"UNIVERSIDADE FEDERAL DA BAHIA - UFBA", "UFBA - UNIVERSIDADE FEDERAL
+DA BAHIA"); a correspondência é feita por palavras-chave, não por
+igualdade exata.
 
 ## 8. Fonte: SEI/Geoportal — Municípios e Territórios de Identidade
 

@@ -35,7 +35,6 @@ PREFIX_TO_ASSET = {
     "di": "desenho_industrial",
     "mrc": "marca",
     "ig": "indicacao_geografica",
-    "ctt": "contrato",
     "tci": "topografia_circuito_integrado",
 }
 
