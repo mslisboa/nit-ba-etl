@@ -33,6 +33,7 @@ PIPELINES = {
     # docs/sources.md §3).
     "nit": {"module": "pipelines.nit", "function": "run"},
     "pesquisadores": {"module": "pipelines.pesquisadores", "function": "run"},
+    "badepi": {"module": "pipelines.badepi", "function": "run"},
 }
 
 
