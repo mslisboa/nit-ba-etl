@@ -36,6 +36,12 @@ INSTITUICAO_KEYWORDS: dict[str, list[str]] = {
 
 TIPO_PI_POR_ASSET = {
     "patente": "Patente de invenção",
+    "programa_computador": "Programa de computador",
+    "desenho_industrial": "Desenho industrial",
+    "marca": "Marca",
+    "indicacao_geografica": "Indicação geográfica",
+    "contrato": "Contrato de tecnologia",
+    "topografia_circuito_integrado": "Topografia de circuito integrado",
 }
 
 
@@ -109,7 +115,11 @@ def transform(records: list[dict]) -> list[dict]:
     for record in records:
         dep = record.get("deposito") or {}
         no_pedido = (dep.get("NO_PEDIDO") or "").strip()
-        titulo = (dep.get("NM_TITULO_PATENTE") or dep.get("NM_TITULO_PROGRAMA") or "").strip()
+        titulo = None
+        for key, val in dep.items():
+            if key.startswith("NM_TITULO") and val:
+                titulo = str(val).strip()
+                break
         asset = record.get("asset_type", "patente")
         tipo_pi = TIPO_PI_POR_ASSET.get(asset, asset)
         data_deposito = (dep.get("DT_DEPOSITO") or dep.get("DT_ENTRADA_INPI") or "").strip() or None

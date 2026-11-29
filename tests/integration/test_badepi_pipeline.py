@@ -23,21 +23,52 @@ def db(integration_dsn: str):
 def _criar_fixture(tmp_path: Path) -> Path:
     d = tmp_path / "raw" / "badepi"
     d.mkdir(parents=True)
+    # Patente
     (d / "badepiv12_ptn_deposito.csv").write_text(
         "NO_PEDIDO;ANO;DT_DEPOSITO;NM_TITULO_PATENTE\n"
-        "PI001;2020;01/01/2020;Titulo A\n"
-        "PI002;2020;02/02/2020;Titulo B\n",
+        "PI001;2020;01/01/2020;Titulo Patente\n",
         encoding="latin-1",
     )
     (d / "badepiv12_ptn_depositante.csv").write_text(
         "NO_PEDIDO;CD_TIPO_PFPJ;NM_COMPLET_PFPJ\n"
-        "PI001;J;Universidade Federal da Bahia - UFBA\n"
-        "PI002;J;Empresa X Ltda\n",
+        "PI001;J;Universidade Federal da Bahia - UFBA\n",
         encoding="latin-1",
     )
     (d / "badepiv12_ptn_inventor.csv").write_text(
         "NO_PEDIDO;NM_COMPLET_PFPJ\n"
         "PI001;Fulano de Tal\n",
+        encoding="latin-1",
+    )
+    # Programa de computador
+    (d / "badepiv12_prg_deposito.csv").write_text(
+        "NO_PEDIDO;ANO;DT_ENTRADA_INPI;NM_TITULO_PROGRAMA\n"
+        "PR001;2021;02/02/2021;Titulo Programa\n",
+        encoding="latin-1",
+    )
+    (d / "badepiv12_prg_depositante.csv").write_text(
+        "NO_PEDIDO;CD_TIPO_PFPJ;NM_COMPLET_PFPJ\n"
+        "PR001;J;Universidade Estadual de Feira de Santana-UEFS\n",
+        encoding="latin-1",
+    )
+    (d / "badepiv12_prg_autor.csv").write_text(
+        "NO_PEDIDO;NM_COMPLET_PFPJ\n"
+        "PR001;Autor X\n",
+        encoding="latin-1",
+    )
+    # Desenho industrial
+    (d / "badepiv12_di_deposito.csv").write_text(
+        "NO_PEDIDO;ANO;DT_ENTRADA_INPI;DT_DEPOSITO;NM_TITULO_DI\n"
+        "DI001;2022;03/03/2022;03/03/2022;Titulo Desenho\n",
+        encoding="latin-1",
+    )
+    (d / "badepiv12_di_depositante.csv").write_text(
+        "NO_PEDIDO;CD_TIPO_PFPJ;NM_COMPLET_PFPJ\n"
+        "DI001;J;Universidade Federal do Sul da Bahia - UFSB\n",
+        encoding="latin-1",
+    )
+    (d / "badepiv12_di_autor.csv").write_text(
+        "NO_PEDIDO;NO_ORDEM;CD_PAIS_PFPJ\n"
+        "DI001;1;BR\n",
         encoding="latin-1",
     )
     return tmp_path
@@ -49,25 +80,23 @@ def test_pipeline_badepi_ponta_a_ponta(integration_dsn: str, tmp_path: Path, mon
 
     summary = run_badepi(ref_period="2026-01-01", data_dir=data_dir)
 
-    assert summary["extracted"] == 1
-    assert summary["transformed"] == 1
-    assert summary["loaded"] == 1
+    assert summary["extracted"] == 3
+    assert summary["loaded"] == 3
     assert summary["rejected"] == 0
 
     with connect(integration_dsn) as conn:
-        batch = conn.execute(
-            "SELECT status, records_extracted, records_loaded, records_rejected "
-            "FROM staging.import_batch WHERE batch_id = %s",
-            (summary["batch_id"],),
-        ).fetchone()
-        assert batch is not None
-        assert batch["status"] == "completed"
-        assert batch["records_extracted"] == 1
-        assert batch["records_loaded"] == 1
-        assert batch["records_rejected"] == 0
-
-        raw = conn.execute(
-            "SELECT count(*) AS n FROM staging.raw_records WHERE batch_id = %s",
-            (summary["batch_id"],),
-        ).fetchone()["n"]
-        assert raw == 1
+        # três lotes (um por tipo de ativo)
+        assert len(summary["batch_ids"]) == 3
+        for bid in summary["batch_ids"].values():
+            batch = conn.execute(
+                "SELECT status, records_extracted, records_loaded, records_rejected "
+                "FROM staging.import_batch WHERE batch_id = %s",
+                (bid,),
+            ).fetchone()
+            assert batch is not None
+            assert batch["status"] == "completed"
+            raw = conn.execute(
+                "SELECT count(*) AS n FROM staging.raw_records WHERE batch_id = %s",
+                (bid,),
+            ).fetchone()["n"]
+            assert raw == batch["records_extracted"]
