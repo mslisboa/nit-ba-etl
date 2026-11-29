@@ -32,6 +32,7 @@ PIPELINES = {
     # Fonte real: DATANIT + curadoria manual (NITs e Instituições;
     # docs/sources.md §3).
     "nit": {"module": "pipelines.nit", "function": "run"},
+    "pesquisadores": {"module": "pipelines.pesquisadores", "function": "run"},
 }
 
 
