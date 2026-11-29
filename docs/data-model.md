@@ -270,6 +270,12 @@ A situação de validação é registrada na associação, e não na propriedade
 
 Toda associação criada automaticamente inicia como `PENDENTE`.
 
+Métodos de identificação previstos (contrato backend):
+
+- `VINCULO_PESQUISADOR`: candidata encontrada pelo vínculo inventor→pesquisador→instituição.
+- `NOME_INVENTOR`: candidata encontrada por comparação de nomes.
+- `VINCULO_INSTITUICAO`: candidata criada porque a PI está vinculada a uma instituição que possui NIT, independentemente da identificação do inventor.
+
 A transição para `CONFIRMADA` ou `NAO_CONFIRMADA` exige evidência registrada.
 
 ### 4.5 INSTITUICAO_MUNICIPIO
