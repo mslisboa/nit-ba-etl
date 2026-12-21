@@ -6,6 +6,7 @@ Usa uma conexão fake com fila de retornos, simulando psycopg com dict_row.
 from __future__ import annotations
 
 from collections import deque
+from datetime import date
 from typing import Any
 
 import pytest
@@ -259,7 +260,7 @@ class TestUpsertPropriedadeIntelectual:
             "Minha Invenção",
             "Patente de invenção",
             "1234567",
-            "2020-01-01",
+            date(2020, 1, 1),
             None,
             "Deferida",
             None,
@@ -472,3 +473,117 @@ class TestLoadNITs:
         mapa_instituicoes = {"UFBA": 5}
         mapa = loader.load_nits(registros, mapa_instituicoes)
         assert mapa == {("UFBA", "NIT A"): 1}
+
+
+class TestNormalizacaoCanonica:
+    def test_pesquisador_strings_vazias_viram_null(self):
+        conn = FakeConnection()
+        loader = CanonicalLoader(conn)
+        conn.queue(None)  # SELECT id_simcc não encontra
+        conn.queue({"id": 1})  # INSERT
+        loader.upsert_pesquisador(
+            {
+                "nome": "Pesquisador A",
+                "id_simcc": "simcc-1",
+                "id_lattes": "",
+                "orcid": "   ",
+            }
+        )
+        sql, params = conn.calls[-1]
+        assert "INSERT INTO pesquisador" in sql
+        assert params == ("Pesquisador A", "simcc-1", None, None)
+
+    def test_pi_data_badepi_dd_mm_aaaa(self):
+        conn = FakeConnection()
+        loader = CanonicalLoader(conn)
+        conn.queue(None)
+        conn.queue({"id": 1})
+        loader.upsert_propriedade_intelectual(
+            {
+                "identificador_badepi": "PI001",
+                "titulo": "T",
+                "tipo_pi": "Patente de invenção",
+                "numero_processo": "",
+                "data_deposito": "01/01/2020",
+                "data_publicacao": "",
+                "situacao": "",
+                "data_atualizacao_fonte": None,
+            }
+        )
+        _, params = conn.calls[-1]
+        assert params == (
+            "PI001",
+            "T",
+            "Patente de invenção",
+            None,
+            date(2020, 1, 1),
+            None,
+            None,
+            None,
+        )
+
+    def test_pi_data_badepi_timestamp(self):
+        conn = FakeConnection()
+        loader = CanonicalLoader(conn)
+        conn.queue(None)
+        conn.queue({"id": 1})
+        loader.upsert_propriedade_intelectual(
+            {
+                "identificador_badepi": "PI002",
+                "titulo": "T",
+                "tipo_pi": "Patente de invenção",
+                "numero_processo": None,
+                "data_deposito": "2012-05-31 00:00:00.000",
+                "data_publicacao": None,
+                "situacao": None,
+                "data_atualizacao_fonte": None,
+            }
+        )
+        _, params = conn.calls[-1]
+        assert params[4] == date(2012, 5, 31)
+
+    def test_pi_data_invalida_falha(self):
+        conn = FakeConnection()
+        loader = CanonicalLoader(conn)
+        conn.queue(None)
+        with pytest.raises(Exception):
+            loader.upsert_propriedade_intelectual(
+                {
+                    "identificador_badepi": "PI001",
+                    "titulo": "T",
+                    "tipo_pi": "Patente de invenção",
+                    "data_deposito": "data-invalida",
+                }
+            )
+
+    def test_nit_busca_por_instituicao(self):
+        conn = FakeConnection()
+        loader = CanonicalLoader(conn)
+        conn.queue({"id": 7})
+        id_nit = loader.upsert_nit(
+            {"nome": "NIT A", "sigla": "A", "site": "", "email": "", "situacao": ""},
+            id_instituicao=5,
+        )
+        assert id_nit == 7
+        sql, params = conn.calls[-1]
+        assert "WHERE id_instituicao = %s" in sql
+        assert "nome" not in sql
+        assert params == (5,)
+
+    def test_pi_pesquisadores_id_pesquisador_sempre_null(self):
+        conn = FakeConnection()
+        loader = CanonicalLoader(conn)
+        conn.queue(None)
+        count = loader.load_pi_pesquisadores(
+            [
+                {
+                    "identificador_badepi": "PI001",
+                    "inventores": ["Fulano"],
+                }
+            ],
+            mapa_pis={"PI001": 3},
+        )
+        assert count == 1
+        sql, params = conn.calls[-1]
+        assert "INSERT INTO pi_pesquisador" in sql
+        assert params == (3, None, "Fulano", None, None)

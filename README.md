@@ -19,20 +19,23 @@ Esqueleto mínimo do repositório, destinado à configuração da orquestração
 - ✅ Procedência por lote de importação
 - ✅ Pipeline `territorios` — primeira fonte real: municípios e Territórios de Identidade via SEI/Geoportal (docs/sources.md §8)
 - ✅ Pipeline `nit` — NITs e Instituições via DATANIT + curadoria manual (docs/sources.md §3)
+- ✅ Pipeline `pesquisadores` — pesquisadores via SIMCC (docs/sources.md §5)
+- ✅ Pipeline `badepi` — Propriedade Intelectual via CSVs do INPI (docs/sources.md §6)
+- ✅ Pipeline `canonical` — carga das tabelas canônicas do backend a partir do staging (docs/mapping.md)
 - ✅ Pipeline stub de demonstração (`demo`)
 - ✅ Dockerfile para execução pontual
-- 🚫 Carga canônica: **bloqueada** até fechamento dos contratos com o `nit-ba-backend`
+- ⚠️ Execução real da carga canônica depende de privilégios do usuário do ETL nas tabelas canônicas (`SELECT`/`INSERT`/`UPDATE` e sequences)
 
 ## Estrutura
 
 ```
 src/
 ├── common/        # config, database, logging, exceptions
-├── extract/       # extração por fonte (vazio — estrutura inicial)
-├── transform/     # transformação por entidade (vazio)
+├── extract/       # extração por fonte
+├── transform/     # transformação por entidade
 ├── validate/      # validação (vazio)
 ├── load/          # staging, canonical, provenance
-├── pipelines/     # pipelines executáveis (demo apenas)
+├── pipelines/     # pipelines executáveis (territorios, nit, pesquisadores, badepi, canonical, demo)
 └── main.py        # CLI: python -m src.main <pipeline>
 ```
 
@@ -75,6 +78,15 @@ ETL_DATABASE_DSN="postgresql://etl:senha@localhost:5432/nitba" \
 .venv/bin/python -m src.main nit
 ```
 
+Após executar os pipelines de extração (`territorios`, `nit`, `pesquisadores` e `badepi`), o pipeline `canonical` lê os lotes concluídos do staging e carrega as tabelas canônicas do backend:
+
+```bash
+ETL_DATABASE_DSN="postgresql://etl:senha@localhost:5432/nitba" \
+.venv/bin/python -m src.main canonical
+```
+
+A carga canônica é idempotente: reexecuções não duplicam registros. Consulte `docs/mapping.md` para o mapeamento completo e as decisões do MVP.
+
 ## Configuração
 
 | Variável | Obrigatória | Descrição |
@@ -82,6 +94,8 @@ ETL_DATABASE_DSN="postgresql://etl:senha@localhost:5432/nitba" \
 | `ETL_DATABASE_DSN` | sim | DSN do PostgreSQL com usuário do ETL e permissões limitadas |
 | `ETL_LOG_LEVEL` | não | `DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL` (default `INFO`) |
 | `ETL_DATA_DIR` | não | Base de dados; default `<cwd>/data` (`/app/data` no container) |
+| `ETL_SIMCC_BASE_URL` | não | URL base da API do SIMCC (default `https://observatoriocti.secti.ba.gov.br/simcc/api`) |
+| `ETL_SIMCC_PAGE_SIZE` | não | Tamanho de página de pesquisadores do SIMCC (1–500; default `100`) |
 
 ## Docker
 
@@ -111,8 +125,8 @@ Execução pontual (run-to-completion), sem serviço contínuo (architecture.md 
 
 Os testes não usam dados reais restritos; fixtures são sintéticas e anonimizadas (architecture.md §12).
 
-- Unitários (28): executam sem banco e sem rede — `pytest` por padrão;
-- Integração (8): exigem PostgreSQL de teste e são **pulados** por default; para executá-los:
+- Unitários (150): executam sem banco e sem rede — `pytest` por padrão;
+- Integração (14): exigem PostgreSQL de teste e são **pulados** por default; para executá-los:
 
 ```bash
 ETL_DATABASE_DSN_TEST="postgresql://etl:senha@localhost:5432/etl_teste" .venv/bin/pytest -m integration
@@ -121,6 +135,6 @@ ETL_DATABASE_DSN_TEST="postgresql://etl:senha@localhost:5432/etl_teste" .venv/bi
 ## Pendências (ver docs/)
 
 - Fonte institucional definitiva a definir;
-- Contratos de carga canônica com o `nit-ba-backend` (tabelas canônicas, chaves de UPSERT, permissões);
+- Grants do usuário do ETL nas tabelas/sequences canônicas (infra/backend);
 - Estrutura real das fontes (DATANIT, SIMCC, BADEPI, relatórios, territórios) a inspecionar;
 - Sincronização de `staging.import_batch` com a tabela canônica `LOTE_IMPORTACAO`.

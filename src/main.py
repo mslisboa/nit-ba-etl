@@ -34,6 +34,9 @@ PIPELINES = {
     "nit": {"module": "pipelines.nit", "function": "run"},
     "pesquisadores": {"module": "pipelines.pesquisadores", "function": "run"},
     "badepi": {"module": "pipelines.badepi", "function": "run"},
+    # Carga das tabelas canônicas do backend a partir dos lotes concluídos
+    # no staging (docs/mapping.md).
+    "canonical": {"module": "pipelines.canonical", "function": "run"},
 }
 
 

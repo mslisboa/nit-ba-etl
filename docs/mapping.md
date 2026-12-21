@@ -22,7 +22,7 @@ Devido às chaves estrangeiras, a carga deve seguir esta ordem:
 8. `pi_instituicao` (requer `id_propriedade_intelectual` e `id_instituicao`)
 9. `pi_pesquisador` (requer `id_propriedade_intelectual`; `id_pesquisador`
    pode ser NULL)
-10. `instituicao_municipio` (requer `id_instituicao` e `id_municipio`)
+10. `instituicao_municipio` (requer `id_instituicao` e `id_municipio`; sem carga no MVP — decisão de 21/12/2026)
 11. `nit_propriedade_intelectual` (requer `id_nit` e `id_propriedade_intelectual`)
 
 ## 2. Mapeamento campo a campo
@@ -73,7 +73,7 @@ Identificador externo para upsert: `sigla` (ou `nome` se sigla ausente).
 | `email` | VARCHAR(255) | — | Não | Não vem da fonte → NULL |
 | `situacao` | VARCHAR(40) | — | Não | Não vem da fonte → NULL |
 
-Identificador externo para upsert: `nome + id_instituicao`.
+Identificador externo para upsert: `id_instituicao` (relação 1:1 no schema).
 
 ### 2.5 Pesquisador
 
@@ -85,7 +85,7 @@ Identificador externo para upsert: `nome + id_instituicao`.
 | `id_lattes` | VARCHAR(50) UNIQUE | `id_lattes` | Não | Normalizado (trim) |
 | `orcid` | VARCHAR(30) UNIQUE | `orcid` | Não | Normalizado (trim) |
 
-Identificador externo para upsert: `id_simcc` (ou `id_lattes`, ou `orcid`).
+Identificador externo para upsert: `id_simcc` (ou `id_lattes`, ou `orcid`). Valores vazios são convertidos para NULL (nunca `''`, para não colidir com as constraints UNIQUE).
 
 ### 2.6 Pesquisador → Instituição (vínculo)
 
@@ -108,7 +108,7 @@ CHECK: `data_fim IS NULL OR data_inicio IS NULL OR data_fim >= data_inicio`.
 | `titulo` | TEXT | `titulo` | Não | Normalizado (trim) |
 | `tipo_pi` | VARCHAR(60) NOT NULL | `tipo_pi` | Sim | Classificação da fonte |
 | `numero_processo` | VARCHAR(80) | `numero_processo` | Não | Normalizado (trim) |
-| `data_deposito` | DATE | `data_deposito` | Não | Converter string → DATE |
+| `data_deposito` | DATE | `data_deposito` | Não | Converter `DD/MM/AAAA` ou ISO (com/sem hora) → DATE |
 | `data_publicacao` | DATE | `data_publicacao` | Não | Converter string → DATE |
 | `situacao` | VARCHAR(100) | `situacao` | Não | Normalizado (trim) |
 | `data_atualizacao_fonte` | DATE | `data_atualizacao_fonte` | Não | Converter string → DATE |
@@ -129,12 +129,12 @@ Identificador externo para upsert: `identificador_badepi`.
 |---|---|---|---|---|
 | `id` | BIGINT PK | — | Sim | Gerado pelo banco |
 | `id_propriedade_intelectual` | BIGINT FK, NOT NULL | — | Sim | Resolvido via PI |
-| `id_pesquisador` | BIGINT FK | — | Não | Resolvido via pesquisador (pode ser NULL) |
+| `id_pesquisador` | BIGINT FK | — | Não | Sempre NULL no MVP (sem correspondência por nome) |
 | `nome_inventor` | VARCHAR(250) NOT NULL | `nome_inventor` | Sim | Normalizado (trim) |
 | `papel` | VARCHAR(50) | `papel` | Não | Classificação da fonte (ex: inventor) |
 | `ordem` | SMALLINT | `ordem` | Não | Não vem da fonte → NULL |
 
-Regra: não duplicar PI por participante; usar tabela associativa.
+Regra: não duplicar PI por participante; usar tabela associativa. Decisão do MVP: `id_pesquisador` permanece NULL, pois o nome do inventor não é evidência suficiente para vínculo (AGENTS.md §3).
 
 ### 2.10 Instituição → Município
 
@@ -143,6 +143,8 @@ Regra: não duplicar PI por participante; usar tabela associativa.
 | `id_instituicao` | BIGINT PK, FK | — | Sim | Resolvido via instituição |
 | `id_municipio` | BIGINT PK, FK | — | Sim | Resolvido via município |
 | `tipo_localizacao` | VARCHAR(30) PK, NOT NULL | — | Sim | Valor fixo: `SEDE` |
+
+Decisão do MVP: sem carga por ora (as fontes atuais não fornecem o município da instituição de forma estruturada).
 
 ### 2.11 NIT → Propriedade Intelectual (candidato)
 
@@ -166,7 +168,7 @@ CHECK: se `status_validacao IN ('CONFIRMADA', 'NAO_CONFIRMADA')` então `metodo_
 ## 3. Estratégia de idempotência
 
 - Cada entidade pode ser identificada por um **identificador externo** (coluna acima).
-- Execuções repetidas devem fazer **upsert** (INSERT ... ON CONFLICT DO NOTHING/UPDATE) pelo identificador externo, nunca duplicar.
+- Execuções repetidas devem fazer **upsert** pelo identificador externo, nunca duplicar (o `CanonicalLoader` faz SELECT antes de INSERT).
 - Relacionamentos (tabelas associativas) também são idempotentes: PK composta impede duplicatas.
 - Não há tabela `lote_importacao` no canônico (simplificação do MVP). A procedência fica em `staging.import_batch` / `staging.raw_records` (ETL) e nos campos de procedência das entidades (quando aplicável).
 
@@ -183,3 +185,28 @@ Não preencher ausentes com zero. Campos não fornecidos pela fonte permanecem N
 ## 5. Registros pendentes
 
 Se uma instituição de NIT não puder ser identificada com segurança, o NIT permanece pendente de validação (não carregado no canônico até a identificação).
+
+
+## 6. Pipeline `canonical`
+
+O pipeline `canonical` consome apenas lotes concluídos do staging
+(`staging.import_batch.status = 'completed'`), agrupados por
+`source_system`:
+
+| Fonte (`source_system`) | Entidades geradas |
+|---|---|
+| `sei_geoportal` | `territorio_identidade`, `municipio` |
+| `datanit` + `curadoria_manual` | `instituicao`, `nit` |
+| `simcc` | `pesquisador`, `pesquisador_instituicao` |
+| `badepi` | `propriedade_intelectual`, `pi_instituicao`, `pi_pesquisador`, `nit_propriedade_intelectual` |
+
+Os payloads brutos são transformados e validados novamente com as mesmas
+funções dos pipelines de extração; apenas os registros válidos seguem para
+a carga. A carga completa ocorre em uma única transação via
+`CanonicalLoader.carregar_tudo` (`src/load/canonical.py`), com rollback em
+qualquer falha.
+
+Reexecuções são idempotentes: registros já existentes são resolvidos por
+identificador externo e relações já existentes não são inseridas novamente.
+O pipeline não cria novo lote em `staging`; a procedência é a dos lotes
+concluídos consumidos.

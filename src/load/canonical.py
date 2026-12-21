@@ -17,7 +17,7 @@ Princípios:
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import date, datetime
 from typing import Any
 
 from psycopg import Connection
@@ -27,52 +27,52 @@ from common.exceptions import DatabaseError
 
 logger = logging.getLogger(__name__)
 
-# Ordenação imposta pelas chaves estrangeiras do schema canônico.
-LOAD_ORDER = (
-    "territorio_identidade",
-    "municipio",
-    "instituicao",
-    "nit",
-    "pesquisador",
-    "pesquisador_instituicao",
-    "propriedade_intelectual",
-    "pi_instituicao",
-    "pi_pesquisador",
-    "instituicao_municipio",
-    "nit_propriedade_intelectual",
-)
-
 # Valores fixos usados quando a fonte não fornece o campo.
 DEFAULT_TIPO_LOCALIZACAO = "SEDE"
 DEFAULT_STATUS_VALIDACAO = "PENDENTE"
 DEFAULT_METODO_IDENTIFICACAO = "VINCULO_INSTITUICAO"
 
-# Colunas que aceitam NULL e devem ser preservadas como tal quando
-# ausentes na fonte (não converter ausente em zero — AGENTS.md §3).
-NULLABLE_COLUMNS = frozenset(
-    {
-        "sigla",
-        "tipo",
-        "natureza",
-        "site",
-        "email",
-        "situacao",
-        "data_inicio",
-        "data_fim",
-        "tipo_vinculo",
-        "numero_processo",
-        "data_publicacao",
-        "situacao",
-        "data_atualizacao_fonte",
-        "papel",
-        "ordem",
-        "tipo_localizacao",
-        "metodo_validacao",
-        "data_validacao",
-        "referencia_evidencia",
-        "observacao",
-    }
+_DATE_FORMATS = (
+    "%d/%m/%Y",
+    "%Y-%m-%d",
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%d %H:%M:%S.%f",
 )
+
+
+def _blank_to_none(value: Any) -> Any:
+    """Converte string vazia/espacos em None (ausente não vira string vazia).
+
+    Evita, por exemplo, que ids opcionais com constraint UNIQUE colidam
+    em '' (id_lattes, orcid) e mantém o significado de ausente (AGENTS.md §3).
+    """
+    if isinstance(value, str):
+        stripped = value.strip()
+        return stripped if stripped else None
+    return value
+
+
+def _parse_date(value: Any) -> date | None:
+    """Converte data da fonte (DD/MM/AAAA ou ISO, com ou sem hora) para date.
+
+    Valores vazios/nulos permanecem None; formato desconhecido falha
+    explicitamente (não há conversão silenciosa).
+    """
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = str(value).strip()
+    if not text:
+        return None
+    for fmt in _DATE_FORMATS:
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    raise DatabaseError(f"Data inválida para o schema canônico: {value!r}")
 
 
 class CanonicalLoader:
@@ -84,64 +84,6 @@ class CanonicalLoader:
 
     def __init__(self, conn: Connection) -> None:
         self.conn = conn
-        self._cache: dict[str, dict[tuple[Any, ...], int]] = {}
-
-    # -----------------------------------------------------------------
-    # Utilitários internos
-    # -----------------------------------------------------------------
-
-    def _lookup_or_insert(
-        self,
-        table: str,
-        lookup_cols: list[str],
-        lookup_vals: tuple[Any, ...],
-        insert_cols: list[str],
-        insert_vals: tuple[Any, ...],
-        id_col: str = "id",
-    ) -> int:
-        """Busca id por identificador externo; insere se ausente.
-
-        Usa cache em memória dentro da execução para evitar SELECTs
-        repetidos de linhas já resolvidas nesta transação.
-        """
-        cache_key = (table, lookup_cols)
-        if cache_key not in self._cache:
-            self._cache[cache_key] = {}
-        cache = self._cache[cache_key]
-
-        if lookup_vals in cache:
-            return cache[lookup_vals]
-
-        # SELECT primeiro
-        cols_sql = ", ".join(lookup_cols)
-        placeholders = ", ".join(["%s"] * len(lookup_cols))
-        row = self.conn.execute(
-            f"SELECT {id_col} FROM {table} WHERE {cols_sql} = ({placeholders})",
-            lookup_vals,
-        ).fetchone()
-        if row:
-            cache[lookup_vals] = row[id_col]
-            return row[id_col]
-
-        # INSERT se ausente
-        cols_insert = ", ".join(insert_cols)
-        vals_placeholders = ", ".join(["%s"] * len(insert_vals))
-        returning = f"RETURNING {id_col}"
-        row = self.conn.execute(
-            f"INSERT INTO {table} ({cols_insert}) VALUES ({vals_placeholders}) {returning}",
-            insert_vals,
-        ).fetchone()
-        new_id = row[id_col]
-        cache[lookup_vals] = new_id
-        return new_id
-
-    def _clean_nullable(self, record: dict[str, Any]) -> dict[str, Any]:
-        """Remove chaves nulas de colunas que devem permanecer NULL."""
-        return {
-            k: v
-            for k, v in record.items()
-            if v is not None or k not in NULLABLE_COLUMNS
-        }
 
     # -----------------------------------------------------------------
     # Entidades principais
@@ -154,10 +96,10 @@ class CanonicalLoader:
 
         Identificador externo: `codigo`.
         """
-        codigo = record.get("codigo")
-        nome = record.get("nome")
-        if not codigo:
-            raise DatabaseError("Território sem código: não é possível carregar.")
+        codigo = _blank_to_none(record.get("codigo"))
+        nome = _blank_to_none(record.get("nome"))
+        if not codigo or not nome:
+            raise DatabaseError("Território sem código ou nome: não é possível carregar.")
 
         row = self.conn.execute(
             "SELECT id FROM territorio_identidade WHERE codigo = %s",
@@ -181,8 +123,8 @@ class CanonicalLoader:
 
         Identificador externo: `codigo_ibge`.
         """
-        codigo_ibge = record.get("codigo_ibge")
-        nome = record.get("nome")
+        codigo_ibge = _blank_to_none(record.get("codigo_ibge"))
+        nome = _blank_to_none(record.get("nome"))
         if not codigo_ibge or not nome:
             raise DatabaseError(
                 "Município sem código IBGE ou nome: não é possível carregar."
@@ -208,14 +150,14 @@ class CanonicalLoader:
 
         Identificador externo: `sigla` (ou `nome` se sigla ausente).
         """
-        nome = record.get("nome")
+        nome = _blank_to_none(record.get("nome"))
         if not nome:
             raise DatabaseError("Instituição sem nome: não é possível carregar.")
 
-        sigla = record.get("sigla") or ""
-        tipo = record.get("tipo")
-        natureza = record.get("natureza")
-        site = record.get("site")
+        sigla = _blank_to_none(record.get("sigla")) or ""
+        tipo = _blank_to_none(record.get("tipo"))
+        natureza = _blank_to_none(record.get("natureza"))
+        site = _blank_to_none(record.get("site"))
 
         # Tenta por sigla primeiro
         if sigla:
@@ -245,20 +187,21 @@ class CanonicalLoader:
     def upsert_nit(self, record: dict[str, Any], id_instituicao: int) -> int:
         """Insere ou retorna id de NIT.
 
-        Identificador externo: `nome` + `id_instituicao`.
+        Identificador externo: `id_instituicao` (relação 1:1 no schema;
+        a sigla/nome não são chaves únicas).
         """
-        nome = record.get("nome")
+        nome = _blank_to_none(record.get("nome"))
         if not nome:
             raise DatabaseError("NIT sem nome: não é possível carregar.")
 
-        sigla = record.get("sigla")
-        site = record.get("site")
-        email = record.get("email")
-        situacao = record.get("situacao")
+        sigla = _blank_to_none(record.get("sigla"))
+        site = _blank_to_none(record.get("site"))
+        email = _blank_to_none(record.get("email"))
+        situacao = _blank_to_none(record.get("situacao"))
 
         row = self.conn.execute(
-            "SELECT id FROM nit WHERE nome = %s AND id_instituicao = %s",
-            (nome, id_instituicao),
+            "SELECT id FROM nit WHERE id_instituicao = %s",
+            (id_instituicao,),
         ).fetchone()
         if row:
             return row["id"]
@@ -283,13 +226,13 @@ class CanonicalLoader:
 
         Identificador externo: `id_simcc` (ou `id_lattes`, ou `orcid`).
         """
-        nome = record.get("nome")
+        nome = _blank_to_none(record.get("nome"))
         if not nome:
             raise DatabaseError("Pesquisador sem nome: não é possível carregar.")
 
-        id_simcc = record.get("id_simcc")
-        id_lattes = record.get("id_lattes")
-        orcid = record.get("orcid")
+        id_simcc = _blank_to_none(record.get("id_simcc"))
+        id_lattes = _blank_to_none(record.get("id_lattes"))
+        orcid = _blank_to_none(record.get("orcid"))
 
         # Tenta por identificadores únicos disponíveis
         for lookup_col, lookup_val in (
@@ -344,11 +287,14 @@ class CanonicalLoader:
 
         Identificador externo: `identificador_badepi`.
         """
-        identificador_badepi = record.get("identificador_badepi")
+        identificador_badepi = _blank_to_none(record.get("identificador_badepi"))
+        tipo_pi = _blank_to_none(record.get("tipo_pi"))
         if not identificador_badepi:
             raise DatabaseError(
                 "PI sem identificador BADEPI: não é possível carregar."
             )
+        if not tipo_pi:
+            raise DatabaseError("PI sem tipo_pi: não é possível carregar.")
 
         row = self.conn.execute(
             "SELECT id FROM propriedade_intelectual "
@@ -365,13 +311,13 @@ class CanonicalLoader:
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
             (
                 identificador_badepi,
-                record.get("titulo"),
-                record.get("tipo_pi"),
-                record.get("numero_processo"),
-                record.get("data_deposito"),
-                record.get("data_publicacao"),
-                record.get("situacao"),
-                record.get("data_atualizacao_fonte"),
+                _blank_to_none(record.get("titulo")),
+                tipo_pi,
+                _blank_to_none(record.get("numero_processo")),
+                _parse_date(record.get("data_deposito")),
+                _parse_date(record.get("data_publicacao")),
+                _blank_to_none(record.get("situacao")),
+                _parse_date(record.get("data_atualizacao_fonte")),
             ),
         ).fetchone()
         logger.debug(
@@ -383,8 +329,7 @@ class CanonicalLoader:
         self, id_pi: int, id_instituicao: int, papel: str
     ) -> None:
         """Insere relação PI-Instituição se ainda não existir."""
-        if not papel:
-            papel = "titular"  # valor sensato quando não informado
+        papel = _blank_to_none(papel) or "titular"
 
         row = self.conn.execute(
             "SELECT 1 FROM pi_instituicao "
@@ -417,6 +362,7 @@ class CanonicalLoader:
         ordem: int | None = None,
     ) -> None:
         """Insere relação PI-Pesquisador se ainda não existir."""
+        nome_inventor = _blank_to_none(nome_inventor)
         if not nome_inventor:
             raise DatabaseError("PI sem nome do inventor: não é possível carregar.")
 
@@ -432,7 +378,7 @@ class CanonicalLoader:
             "INSERT INTO pi_pesquisador "
             "(id_propriedade_intelectual, id_pesquisador, nome_inventor, papel, ordem) "
             "VALUES (%s, %s, %s, %s, %s)",
-            (id_pi, id_pesquisador, nome_inventor, papel, ordem),
+            (id_pi, id_pesquisador, nome_inventor, _blank_to_none(papel), ordem),
         )
         logger.debug(
             "Relação PI-Pesquisador inserida: pi=%s inventor=%s",
@@ -685,9 +631,14 @@ class CanonicalLoader:
         self,
         registros: list[dict[str, Any]],
         mapa_pis: dict[str, int],
-        mapa_pesquisadores: dict[str, int],
     ) -> int:
-        """Carrega relações PI-Pesquisador. Retorna contagem."""
+        """Carrega relações PI-Pesquisador. Retorna contagem.
+
+        Decisão do MVP: `id_pesquisador` permanece NULL. A BADEPI só
+        fornece o nome do inventor e a correspondência por nome não é
+        evidência suficiente para vínculo (AGENTS.md §3). O nome é
+        preservado em `nome_inventor`.
+        """
         count = 0
         for r in registros:
             identificador = r.get("identificador_badepi")
@@ -695,9 +646,8 @@ class CanonicalLoader:
             if id_pi is None:
                 continue
             for inventor in r.get("inventores", []) or []:
-                id_pesquisador = mapa_pesquisadores.get(inventor)
                 self.upsert_pi_pesquisador(
-                    id_pi, inventor, id_pesquisador=id_pesquisador
+                    id_pi, inventor, id_pesquisador=None
                 )
                 count += 1
         logger.info("Relações PI-Pesquisador carregadas: %d", count)
@@ -749,7 +699,9 @@ class CanonicalLoader:
                 "instituicao_nome"
             )
             if sigla_inst not in nits_por_inst:
-                nits_por_inst[sigla_inst] = mapa_nits.get((sigla_inst, nome_nit))
+                id_nit = mapa_nits.get((sigla_inst, nome_nit))
+                if id_nit is not None:
+                    nits_por_inst[sigla_inst] = id_nit
 
         for r in registros_pi:
             identificador = r.get("identificador_badepi")
@@ -824,7 +776,7 @@ class CanonicalLoader:
             )
 
             contagens["pi_pesquisadores"] = self.load_pi_pesquisadores(
-                registros_pis, mapa_pis, mapa_pesquisadores
+                registros_pis, mapa_pis
             )
 
             contagens["instituicoes_municipios"] = (

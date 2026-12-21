@@ -199,6 +199,29 @@ Verificar quais instituições e pesquisadores estão efetivamente cobertos pela
 
 Não presumir que o SIMCC represente todos os pesquisadores de todas as ICTs identificadas no projeto.
 
+### 6.6 Acesso e resiliência (implementação)
+
+- **API REST:** `https://observatoriocti.secti.ba.gov.br/simcc/api`
+  (documentação em `/redoc`), endpoints `/institution` e `/researchers`
+  (filtro `institution_id`);
+- **Instituições alvo:** apenas as siglas do escopo presentes no SIMCC
+  (UFBA, UNEB, UESC, UESB, UEFS, UFRB, UFSB, UFOB, EBMSP, SENAI CIMATEC);
+  IF Baiano e Fiocruz Bahia não constam no SIMCC;
+- **Paginação:** o parâmetro de tamanho é `lenght` (grafia da própria API);
+  a lista de instituições usa uma página de 500 e a de pesquisadores usa
+  **100** por padrão, sobrescritível por `ETL_SIMCC_PAGE_SIZE` (1 a 500);
+  a paginação segue até uma página incompleta ou vazia;
+- **Resiliência:** o gateway do SIMCC (nginx) responde **502** de forma
+  intermitente em páginas grandes (com `lenght=500`, ~1,3 MB por página).
+  O cliente repete falhas transitórias (HTTP 502/503/504, timeout e erro
+  de rede) até **5 tentativas**, com espera exponencial (2 s, 4 s, 8 s,
+  16 s) acrescida de jitter de até 0,5 s; erros 4xx e respostas não-JSON
+  não são repetidos;
+- **TLS:** a validação de certificado permanece habilitada. O certificado
+  do domínio expirou em 17/12/2026 e foi renovado; não desabilitar a
+  verificação como atalho permanente;
+- **Endpoint base:** sobrescrito por `ETL_SIMCC_BASE_URL` quando necessário.
+
 ## 7. Fonte: BADEPI — Propriedade Intelectual
 
 ### 7.1 Finalidade
